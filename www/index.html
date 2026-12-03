@@ -59,34 +59,37 @@
       scene.background = new THREE.Color(0x1a1a2e);
 
       camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);
-      camera.position.set(0, 15, 30);
-      camera.lookAt(0, 0, 0);
+      camera.position.set(0, 20, 35);
+      camera.lookAt(0, 5, 0);
 
       renderer = new THREE.WebGLRenderer({ antialias: true });
       renderer.setSize(window.innerWidth, window.innerHeight);
       document.body.appendChild(renderer.domElement);
 
-      // ✅ ORBIT CONTROLS — THIS IS THE NEW BIT!
       controls = new THREE.OrbitControls(camera, renderer.domElement);
-      controls.enableDamping = true; // smooth feel
+      controls.enableDamping = true;
       controls.dampingFactor = 0.05;
       controls.minDistance = 8;
       controls.maxDistance = 60;
-      controls.maxPolarAngle = Math.PI / 2.1; // don't go below ground
+      controls.maxPolarAngle = Math.PI / 2.1;
 
-      // Lighting
-      const ambientLight = new THREE.AmbientLight(0x404040, 0.6);
+      const ambientLight = new THREE.AmbientLight(0x404040, 0.8);
       scene.add(ambientLight);
 
-      const sunLight = new THREE.DirectionalLight(0xffd890, 1.2);
+      const sunLight = new THREE.DirectionalLight(0xffd890, 1.5);
       sunLight.position.set(15, 30, 15);
       scene.add(sunLight);
 
-      // Ground
+      // ✅ FIXED GROUND
       const groundGeo = new THREE.PlaneGeometry(100, 100);
-      const groundMat = new THREE.MeshStandardMaterial({ color: 0x3a5f3a, roughness: 0.9 });
+      const groundMat = new THREE.MeshStandardMaterial({ 
+        color: 0x3a5f3a, 
+        roughness: 0.9,
+        side: THREE.DoubleSide
+      });
       const ground = new THREE.Mesh(groundGeo, groundMat);
       ground.rotation.x = -Math.PI / 2;
+      ground.position.y = 0;
       scene.add(ground);
       worldObjects.push(ground);
 
@@ -108,7 +111,6 @@
         return;
       }
 
-      // Clear previous world
       for (let i = 1; i < worldObjects.length; i++) {
         scene.remove(worldObjects[i]);
       }
@@ -119,7 +121,6 @@
 
       const rng = createSeed(seedPhrase);
 
-      // Generate buildings
       const numBuildings = Math.floor(rng() * 6) + 4;
       for (let i = 0; i < numBuildings; i++) {
         const height = (rng() * 6) + 3;
@@ -140,14 +141,13 @@
         worldObjects.push(building);
       }
 
-      // Sky colour from seed
       const skyTone = rng();
       if (skyTone < 0.33) {
-        scene.background = new THREE.Color(0x87ceeb); // day
+        scene.background = new THREE.Color(0x87ceeb);
       } else if (skyTone < 0.66) {
-        scene.background = new THREE.Color(0xffa050); // sunset
+        scene.background = new THREE.Color(0xffa050);
       } else {
-        scene.background = new THREE.Color(0x0a1628); // night
+        scene.background = new THREE.Color(0x0a1628);
       }
 
       status.textContent = `Ready — World: "${seedPhrase}"`;
@@ -156,7 +156,7 @@
 
     function animate() {
       requestAnimationFrame(animate);
-      controls.update(); // ✅ keeps the camera controls smooth
+      controls.update();
       renderer.render(scene, camera);
     }
 
