@@ -107,7 +107,15 @@
         ctx = canvas.getContext('2d');
         
         scene = { background: new Color(0x1a1a2e), buildings: [], groundColor: '#3a5f3a' };
-        camera = { x: 0, y: 20, z: 35, rotX: -0.4, rotY: 0 };
+
+        // Camera moved closer and angled down so buildings are visible
+        camera = { 
+          x: 0, 
+          y: 8, 
+          z: 18, 
+          rotX: -0.35, 
+          rotY: 0 
+        };
 
         window.addEventListener('resize', () => {
           canvas.width = window.innerWidth;
@@ -137,8 +145,11 @@
       let rx=x*cx - z*sx;
       let rz=x*sx + z*cx;
       let dist = rz - camera.z;
-      if(dist >= -50) dist = -50; // far clip
-      let fov = 400;
+
+      // Show buildings much closer
+      if(dist >= -35) dist = -35;
+
+      let fov = 420;
       let scale = fov / (dist + 0.01);
       let screenX = canvas.width/2 + rx * scale;
       let screenY = canvas.height/2 - (y - camera.y + rz*Math.sin(camera.rotX)) * scale;
@@ -164,8 +175,11 @@
         const h = (rng() * 6) + 3;
         const w = (rng() * 3) + 1.5;
         const d = (rng() * 3) + 1.5;
-        const x = (rng() - 0.5) * 25;
-        const z = (rng() - 0.5) * 25 - 10;
+
+        // Buildings moved closer to camera
+        const x = (rng() - 0.5) * 18;
+        const z = (rng() - 0.5) * 18 + 8;
+
         const hue = 0.05 + rng() * 0.1;
         const bCol = new Color();
         bCol.setHSL(hue, 0.4, 0.35 + rng() * 0.15);
@@ -202,7 +216,9 @@
       sorted.forEach(b=>{
         const btm = project(b.x, 0, b.z);
         const top = project(b.x, b.h, b.z);
-        if(btm.scale < 0.05) return; // too far
+
+        // Only draw if large enough to see
+        if(btm.scale < 0.08) return;
         
         const w2 = b.w * btm.scale * 0.5;
         const d2 = b.d * btm.scale * 0.3;
