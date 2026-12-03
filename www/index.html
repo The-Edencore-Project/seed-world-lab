@@ -25,8 +25,10 @@
     button:active { background: #f57c00; }
     .status { font-size: 14px; color: #90ee90; margin-top: 6px; width: 100%; }
     .error { color: #ff6b6b; }
+    .hint { font-size: 12px; color: #aaa; margin-top: 4px; width: 100%; }
   </style>
   <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/examples/js/controls/OrbitControls.js"></script>
 </head>
 <body>
   <div class="ui-panel">
@@ -34,17 +36,12 @@
     <input type="text" id="seedInput" value="paradisio-001" placeholder="Type your seed...">
     <button id="generateBtn">Generate</button>
     <div class="status" id="status">Ready — click Generate to build your world</div>
+    <div class="hint">👆 Drag to rotate • Pinch/scroll to zoom • Two-finger to pan</div>
   </div>
   <script>
-    // ==========================================
-    // ✅ DECLARE EVERYTHING FIRST — THE FIX!
-    // ==========================================
     let worldObjects = [];
-    let scene, camera, renderer;
+    let scene, camera, renderer, controls;
 
-    // ------------------------------------------
-    // Seed Generator
-    // ------------------------------------------
     function createSeed(seedString) {
       let hash = 0;
       for (let i = 0; i < seedString.length; i++) {
@@ -57,9 +54,6 @@
       };
     }
 
-    // ------------------------------------------
-    // Initialise Three.js Scene
-    // ------------------------------------------
     function initScene() {
       scene = new THREE.Scene();
       scene.background = new THREE.Color(0x1a1a2e);
@@ -71,6 +65,14 @@
       renderer = new THREE.WebGLRenderer({ antialias: true });
       renderer.setSize(window.innerWidth, window.innerHeight);
       document.body.appendChild(renderer.domElement);
+
+      // ✅ ORBIT CONTROLS — THIS IS THE NEW BIT!
+      controls = new THREE.OrbitControls(camera, renderer.domElement);
+      controls.enableDamping = true; // smooth feel
+      controls.dampingFactor = 0.05;
+      controls.minDistance = 8;
+      controls.maxDistance = 60;
+      controls.maxPolarAngle = Math.PI / 2.1; // don't go below ground
 
       // Lighting
       const ambientLight = new THREE.AmbientLight(0x404040, 0.6);
@@ -97,24 +99,20 @@
       animate();
     }
 
-    // ------------------------------------------
-    // Build World from Seed
-    // ------------------------------------------
     function buildWorld(seedPhrase) {
       const status = document.getElementById('status');
       
-      // ✅ SAFETY CHECK — make sure worldObjects exists
       if (!worldObjects) {
         status.textContent = 'Error: Engine not ready';
         status.className = 'status error';
         return;
       }
 
-      // Clear previous world (keep ground)
+      // Clear previous world
       for (let i = 1; i < worldObjects.length; i++) {
         scene.remove(worldObjects[i]);
       }
-      worldObjects = [worldObjects[0]]; // keep only ground
+      worldObjects = [worldObjects[0]];
 
       status.textContent = `Building: "${seedPhrase}"...`;
       status.className = 'status';
@@ -131,7 +129,7 @@
         const z = (rng() - 0.5) * 25;
 
         const buildingGeo = new THREE.BoxGeometry(width, height, depth);
-        const hue = 0.05 + rng() * 0.1; // warm tones
+        const hue = 0.05 + rng() * 0.1;
         const buildingMat = new THREE.MeshStandardMaterial({
           color: new THREE.Color().setHSL(hue, 0.4, 0.35 + rng() * 0.15),
           roughness: 0.7
@@ -142,7 +140,7 @@
         worldObjects.push(building);
       }
 
-      // Set sky colour based on seed
+      // Sky colour from seed
       const skyTone = rng();
       if (skyTone < 0.33) {
         scene.background = new THREE.Color(0x87ceeb); // day
@@ -156,26 +154,19 @@
       status.className = 'status';
     }
 
-    // ------------------------------------------
-    // Animation Loop
-    // ------------------------------------------
     function animate() {
       requestAnimationFrame(animate);
+      controls.update(); // ✅ keeps the camera controls smooth
       renderer.render(scene, camera);
     }
 
-    // ==========================================
-    // START EVERYTHING
-    // ==========================================
     initScene();
 
-    // Button Events
     document.getElementById('generateBtn').addEventListener('click', () => {
       const seedVal = document.getElementById('seedInput').value.trim();
       if (seedVal) buildWorld(seedVal);
     });
 
-    // Also allow Enter key
     document.getElementById('seedInput').addEventListener('keydown', (e) => {
       if (e.key === 'Enter') {
         const seedVal = e.target.value.trim();
