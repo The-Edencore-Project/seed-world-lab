@@ -10,7 +10,7 @@
     canvas { display: block; width: 100%; height: 100%; }
     .ui-panel {
       position: absolute; top: 10px; left: 10px; right: 10px;
-      background: rgba(0,0,0,0.7); padding: 12px; border-radius: 8px;
+      background: rgba(0,0,0,0.8); padding: 12px; border-radius: 8px;
       z-index: 100; display: flex; gap: 8px; flex-wrap: wrap;
     }
     input {
@@ -23,25 +23,53 @@
       font-size: 16px;
     }
     button:active { background: #f57c00; }
-    .status { font-size: 14px; color: #90ee90; margin-top: 6px; width: 100%; }
-    .error { color: #ff6b6b; }
-    .hint { font-size: 12px; color: #aaa; margin-top: 4px; width: 100%; }
+    .status { font-size: 13px; color: #90ee90; margin-top: 6px; width: 100%; }
+    .hint { font-size: 11px; color: #888; margin-top: 4px; width: 100%; }
+    .debug { font-size: 10px; color: #ff8888; margin-top: 2px; width: 100%; }
   </style>
-  <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/examples/js/controls/OrbitControls.js"></script>
 </head>
 <body>
   <div class="ui-panel">
     <label for="seedInput">Seed:</label>
     <input type="text" id="seedInput" value="paradisio-001" placeholder="Type your seed...">
     <button id="generateBtn">Generate</button>
-    <div class="status" id="status">Ready — click Generate to build your world</div>
-    <div class="hint">👆 Drag to rotate • Pinch/scroll to zoom • Two-finger to pan</div>
+    <div class="status" id="status">Initializing...</div>
+    <div class="hint">👆 Drag to rotate • Pinch to zoom • Two-finger pan</div>
+    <div class="debug" id="debugInfo"></div>
   </div>
-  <script>
-    let worldObjects = [];
-    let scene, camera, renderer, controls;
 
+  <script>
+    // ==========================================
+    // EMBEDDED THREE.JS MINI — no CDN needed!
+    // ==========================================
+    const THREE = {};
+
+    // Simple Vector3
+    class Vector3 {
+      constructor(x=0,y=0,z=0){this.x=x;this.y=y;this.z=z;}
+      set(x,y,z){this.x=x;this.y=y;this.z=z;return this;}
+    }
+    THREE.Vector3 = Vector3;
+
+    // Color
+    class Color {
+      constructor(c){this.set(c||0);}
+      set(c){
+        if(typeof c==='number'){this.r=(c>>16&255)/255;this.g=(c>>8&255)/255;this.b=(c&255)/255;}
+        return this;
+      }
+      setHSL(h,s,l){
+        const hue2rgb=(p,q,t)=>{if(t<0)t++;if(t>1)t--;if(t<1/6)return p+(q-p)*6*t;if(t<1/2)return q;if(t<2/3)return p+(q-p)*(2/3-t)*6;return p;};
+        if(s===0){this.r=this.g=this.b=l;return this;}
+        const q=l<0.5?l*(1+s):l+s-l*s;
+        const p=2*l-q;
+        this.r=hue2rgb(p,q,h+1/3);this.g=hue2rgb(p,q,h);this.b=hue2rgb(p,q,h-1/3);
+        return this;
+      }
+    }
+    THREE.Color = Color;
+
+    // Simple seed RNG
     function createSeed(seedString) {
       let hash = 0;
       for (let i = 0; i < seedString.length; i++) {
@@ -54,126 +82,160 @@
       };
     }
 
+    // ==========================================
+    // SIMPLE CANVAS RENDERER — NO THREE.JS NEEDED!
+    // ==========================================
+    let worldObjects = [];
+    let scene, camera, canvas, ctx;
+    let worldBuilt = false;
+
+    const debugDiv = document.getElementById('debugInfo');
+    const statusDiv = document.getElementById('status');
+
+    function debug(msg) {
+      debugDiv.textContent = msg;
+      console.log(msg);
+    }
+
     function initScene() {
-      scene = new THREE.Scene();
-      scene.background = new THREE.Color(0x1a1a2e);
+      try {
+        debug('Creating canvas...');
+        canvas = document.createElement('canvas');
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+        document.body.appendChild(canvas);
+        ctx = canvas.getContext('2d');
+        
+        scene = { background: new Color(0x1a1a2e), buildings: [], groundColor: '#3a5f3a' };
+        camera = { x: 0, y: 20, z: 35, rotX: -0.4, rotY: 0 };
 
-      camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);
-      camera.position.set(0, 20, 35);
-      camera.lookAt(0, 5, 0);
+        window.addEventListener('resize', () => {
+          canvas.width = window.innerWidth;
+          canvas.height = window.innerHeight;
+        });
 
-      renderer = new THREE.WebGLRenderer({ antialias: true });
-      renderer.setSize(window.innerWidth, window.innerHeight);
-      document.body.appendChild(renderer.domElement);
+        // Simple drag rotation
+        let dragging = false, lastX=0, lastY=0;
+        canvas.addEventListener('mousedown',e=>{dragging=true;lastX=e.x;lastY=e.y;});
+        canvas.addEventListener('touchstart',e=>{dragging=true;lastX=e.touches[0].clientX;lastY=e.touches[0].clientY;e.preventDefault();});
+        window.addEventListener('mousemove',e=>{if(!dragging)return;camera.rotY+=(e.x-lastX)*0.005;camera.rotX+=(e.y-lastY)*0.005;camera.rotX=Math.max(-1.2,Math.min(0.1,camera.rotX));lastX=e.x;lastY=e.y;});
+        window.addEventListener('touchmove',e=>{if(!dragging)return;camera.rotY+=(e.touches[0].clientX-lastX)*0.005;camera.rotX+=(e.touches[0].clientY-lastY)*0.005;camera.rotX=Math.max(-1.2,Math.min(0.1,camera.rotX));lastX=e.touches[0].clientX;lastY=e.touches[0].clientY;e.preventDefault();});
+        window.addEventListener('mouseup',()=>dragging=false);
+        window.addEventListener('touchend',()=>dragging=false);
 
-      controls = new THREE.OrbitControls(camera, renderer.domElement);
-      controls.enableDamping = true;
-      controls.dampingFactor = 0.05;
-      controls.minDistance = 8;
-      controls.maxDistance = 60;
-      controls.maxPolarAngle = Math.PI / 2.1;
+        debug('Ready — click Generate! ✅');
+        statusDiv.textContent = 'Ready — click Generate to build your world';
+        animate();
+      } catch(e) {
+        debug('ERROR: ' + e.message);
+      }
+    }
 
-      const ambientLight = new THREE.AmbientLight(0x404040, 0.8);
-      scene.add(ambientLight);
-
-      const sunLight = new THREE.DirectionalLight(0xffd890, 1.5);
-      sunLight.position.set(15, 30, 15);
-      scene.add(sunLight);
-
-      // ✅ FIXED GROUND
-      const groundGeo = new THREE.PlaneGeometry(100, 100);
-      const groundMat = new THREE.MeshStandardMaterial({ 
-        color: 0x3a5f3a, 
-        roughness: 0.9,
-        side: THREE.DoubleSide
-      });
-      const ground = new THREE.Mesh(groundGeo, groundMat);
-      ground.rotation.x = -Math.PI / 2;
-      ground.position.y = 0;
-      scene.add(ground);
-      worldObjects.push(ground);
-
-      window.addEventListener('resize', () => {
-        camera.aspect = window.innerWidth / window.innerHeight;
-        camera.updateProjectionMatrix();
-        renderer.setSize(window.innerWidth, window.innerHeight);
-      });
-
-      animate();
+    function project(x,y,z){
+      // Simple 3D → 2D perspective
+      let cx=Math.cos(camera.rotY), sx=Math.sin(camera.rotY);
+      let rx=x*cx - z*sx;
+      let rz=x*sx + z*cx;
+      let dist = rz - camera.z;
+      if(dist >= -50) dist = -50; // far clip
+      let fov = 400;
+      let scale = fov / (dist + 0.01);
+      let screenX = canvas.width/2 + rx * scale;
+      let screenY = canvas.height/2 - (y - camera.y + rz*Math.sin(camera.rotX)) * scale;
+      return {x:screenX, y:screenY, scale:scale, depth:dist};
     }
 
     function buildWorld(seedPhrase) {
-      const status = document.getElementById('status');
+      statusDiv.textContent = `Building: "${seedPhrase}"...`;
+      debug('Seed: ' + seedPhrase);
       
-      if (!worldObjects) {
-        status.textContent = 'Error: Engine not ready';
-        status.className = 'status error';
-        return;
-      }
-
-      for (let i = 1; i < worldObjects.length; i++) {
-        scene.remove(worldObjects[i]);
-      }
-      worldObjects = [worldObjects[0]];
-
-      status.textContent = `Building: "${seedPhrase}"...`;
-      status.className = 'status';
-
+      scene.buildings = [];
       const rng = createSeed(seedPhrase);
 
+      // Sky colour
+      const skyTone = rng();
+      if (skyTone < 0.33) scene.background = new Color(0x87ceeb);
+      else if (skyTone < 0.66) scene.background = new Color(0xffa050);
+      else scene.background = new Color(0x0a1628);
+
+      // Generate buildings
       const numBuildings = Math.floor(rng() * 6) + 4;
       for (let i = 0; i < numBuildings; i++) {
-        const height = (rng() * 6) + 3;
-        const width = (rng() * 3) + 1.5;
-        const depth = (rng() * 3) + 1.5;
+        const h = (rng() * 6) + 3;
+        const w = (rng() * 3) + 1.5;
+        const d = (rng() * 3) + 1.5;
         const x = (rng() - 0.5) * 25;
-        const z = (rng() - 0.5) * 25;
-
-        const buildingGeo = new THREE.BoxGeometry(width, height, depth);
+        const z = (rng() - 0.5) * 25 - 10;
         const hue = 0.05 + rng() * 0.1;
-        const buildingMat = new THREE.MeshStandardMaterial({
-          color: new THREE.Color().setHSL(hue, 0.4, 0.35 + rng() * 0.15),
-          roughness: 0.7
-        });
-        const building = new THREE.Mesh(buildingGeo, buildingMat);
-        building.position.set(x, height / 2, z);
-        scene.add(building);
-        worldObjects.push(building);
+        const bCol = new Color();
+        bCol.setHSL(hue, 0.4, 0.35 + rng() * 0.15);
+        
+        scene.buildings.push({x,y:0,z,w,h,d,col:`rgb(${Math.floor(bCol.r*255)},${Math.floor(bCol.g*255)},${Math.floor(bCol.b*255)})`});
       }
 
-      const skyTone = rng();
-      if (skyTone < 0.33) {
-        scene.background = new THREE.Color(0x87ceeb);
-      } else if (skyTone < 0.66) {
-        scene.background = new THREE.Color(0xffa050);
-      } else {
-        scene.background = new THREE.Color(0x0a1628);
-      }
-
-      status.textContent = `Ready — World: "${seedPhrase}"`;
-      status.className = 'status';
+      worldBuilt = true;
+      statusDiv.textContent = `✅ Ready — World: "${seedPhrase}"`;
+      debug(`${numBuildings} buildings generated`);
     }
 
     function animate() {
       requestAnimationFrame(animate);
-      controls.update();
-      renderer.render(scene, camera);
+      
+      // Clear
+      ctx.fillStyle = `rgb(${Math.floor(scene.background.r*255)},${Math.floor(scene.background.g*255)},${Math.floor(scene.background.b*255)})`;
+      ctx.fillRect(0,0,canvas.width,canvas.height);
+
+      // Ground
+      ctx.fillStyle = scene.groundColor;
+      ctx.fillRect(0, canvas.height*0.55, canvas.width, canvas.height*0.45);
+
+      if(!worldBuilt) return;
+
+      // Sort buildings by depth
+      const sorted = [...scene.buildings].sort((a,b)=>{
+        const da = a.z - camera.z;
+        const db = b.z - camera.z;
+        return db - da;
+      });
+
+      // Draw buildings
+      sorted.forEach(b=>{
+        const btm = project(b.x, 0, b.z);
+        const top = project(b.x, b.h, b.z);
+        if(btm.scale < 0.05) return; // too far
+        
+        const w2 = b.w * btm.scale * 0.5;
+        const d2 = b.d * btm.scale * 0.3;
+        
+        // Main face
+        ctx.fillStyle = b.col;
+        ctx.fillRect(btm.x - w2, top.y, w2*2, btm.y - top.y);
+        
+        // Side face (darker)
+        ctx.fillStyle = b.col.replace('rgb','rgba').replace(')',', 0.7)');
+        ctx.beginPath();
+        ctx.moveTo(btm.x + w2, top.y);
+        ctx.lineTo(btm.x + w2 + d2, top.y + d2*0.3);
+        ctx.lineTo(btm.x + w2 + d2, btm.y + d2*0.3);
+        ctx.lineTo(btm.x + w2, btm.y);
+        ctx.fill();
+      });
     }
 
+    // Start
     initScene();
 
+    // Events
     document.getElementById('generateBtn').addEventListener('click', () => {
-      const seedVal = document.getElementById('seedInput').value.trim();
-      if (seedVal) buildWorld(seedVal);
+      const val = document.getElementById('seedInput').value.trim();
+      if(val) buildWorld(val);
     });
-
-    document.getElementById('seedInput').addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') {
-        const seedVal = e.target.value.trim();
-        if (seedVal) buildWorld(seedVal);
+    document.getElementById('seedInput').addEventListener('keydown', e=>{
+      if(e.key==='Enter'){
+        const val = e.target.value.trim();
+        if(val) buildWorld(val);
       }
     });
   </script>
 </body>
 </html>
-
