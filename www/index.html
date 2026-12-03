@@ -1,198 +1,187 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Seed World Lab</title>
-<style>
-  * { margin: 0; padding: 0; box-sizing: border-box; }
-  body { margin: 0; overflow: hidden; font-family: sans-serif; background: #1a1a2e; }
-  canvas { display: block; width: 100%; height: 100%; }
-  #ui {
-    position: absolute;
-    top: 12px;
-    left: 12px;
-    background: rgba(0,0,0,0.7);
-    color: white;
-    padding: 12px;
-    border-radius: 8px;
-    z-index: 10;
-  }
-  input {
-    padding: 6px 8px;
-    width: 180px;
-    border: none;
-    border-radius: 4px;
-    margin-top: 4px;
-    font-size: 16px;
-  }
-  button {
-    padding: 6px 14px;
-    margin-left: 6px;
-    border: none;
-    border-radius: 4px;
-    background: #f59e0b;
-    color: #1a1a1a;
-    font-weight: bold;
-    cursor: pointer;
-    font-size: 16px;
-  }
-  button:active { background: #d97706; }
-  #status { margin-top: 8px; font-size: 13px; color: #90ee90; min-height: 20px; }
-</style>
-<script src="https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/three@0.170.0/examples/js/controls/OrbitControls.js"></script>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Seed World</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; font-family: system-ui, sans-serif; }
+    html, body { width: 100%; height: 100%; overflow: hidden; background: #1a1a2e; color: #fff; }
+    canvas { display: block; width: 100%; height: 100%; }
+    .ui-panel {
+      position: absolute; top: 10px; left: 10px; right: 10px;
+      background: rgba(0,0,0,0.7); padding: 12px; border-radius: 8px;
+      z-index: 100; display: flex; gap: 8px; flex-wrap: wrap;
+    }
+    input {
+      flex: 1; min-width: 180px; padding: 8px 10px; border: none;
+      border-radius: 4px; background: #2a2a4e; color: #fff; font-size: 16px;
+    }
+    button {
+      padding: 8px 16px; border: none; border-radius: 4px;
+      background: #f9a825; color: #000; font-weight: bold; cursor: pointer;
+      font-size: 16px;
+    }
+    button:active { background: #f57c00; }
+    .status { font-size: 14px; color: #90ee90; margin-top: 6px; width: 100%; }
+    .error { color: #ff6b6b; }
+  </style>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
 </head>
 <body>
+  <div class="ui-panel">
+    <label for="seedInput">Seed:</label>
+    <input type="text" id="seedInput" value="paradisio-001" placeholder="Type your seed...">
+    <button id="generateBtn">Generate</button>
+    <div class="status" id="status">Ready — click Generate to build your world</div>
+  </div>
+  <script>
+    // ==========================================
+    // ✅ DECLARE EVERYTHING FIRST — THE FIX!
+    // ==========================================
+    let worldObjects = [];
+    let scene, camera, renderer;
 
-<div id="ui">
-  <div><strong>Seed:</strong></div>
-  <input id="seedInput" type="text" value="paradisio-001" />
-  <button onclick="generateWorld()">Generate</button>
-  <div id="status">Ready — click Generate to build your world</div>
-</div>
-
-<script>
-// === SEED RANDOMIZER ===
-function seededRandom(seed) {
-  let hash = 0;
-  for (let i = 0; i < seed.length; i++) {
-    hash = ((hash << 5) - hash) + seed.charCodeAt(i);
-    hash |= 0;
-  }
-  return function() {
-    hash = Math.sin(hash++) * 10000;
-    return hash - Math.floor(hash);
-  };
-}
-
-// === SCENE SETUP ===
-const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 500);
-const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
-renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-document.body.appendChild(renderer.domElement);
-
-const controls = new THREE.OrbitControls(camera, renderer.domElement);
-controls.enableDamping = true;
-controls.dampingFactor = 0.05;
-camera.position.set(25, 12, 25);
-controls.target.set(0, 4, 0);
-
-// === LIGHTING ===
-const sunLight = new THREE.DirectionalLight(0xfff4c2, 2.2);
-sunLight.position.set(30, 40, 20);
-scene.add(sunLight);
-scene.add(new THREE.AmbientLight(0xffe8c2, 0.5));
-
-// === GROUND ===
-const ground = new THREE.Mesh(
-  new THREE.PlaneGeometry(400, 400),
-  new THREE.MeshStandardMaterial({ color: 0x3a2f41, roughness: 0.9 })
-);
-ground.rotation.x = -Math.PI / 2;
-scene.add(ground);
-
-let worldObjects = [];
-
-// === CLEAR WORLD ===
-function clearWorld() {
-  worldObjects.forEach(obj => scene.remove(obj));
-  worldObjects = [];
-}
-
-// === GENERATE FROM SEED ===
-function generateWorld() {
-  const seed = document.getElementById('seedInput').value.trim() || 'default';
-  document.getElementById('status').textContent = 'Building: ' + seed + '...';
-  
-  try {
-    clearWorld();
-    const rng = seededRandom(seed);
-
-    // SUNSET SKY
-    const hue = 0.06 + rng() * 0.08;
-    scene.background = new THREE.Color().setHSL(hue, 0.55, 0.62);
-
-    // SUN
-    const sun = new THREE.Mesh(
-      new THREE.SphereGeometry(4, 32, 32),
-      new THREE.MeshBasicMaterial({ color: 0xffd966 })
-    );
-    sun.position.set((rng() - 0.5) * 40, 12 + rng() * 8, -45);
-    scene.add(sun); worldObjects.push(sun);
-
-    // BUILDINGS
-    const buildingMat = new THREE.MeshStandardMaterial({ color: 0x2b2233, roughness: 0.7 });
-    const windowMat = new THREE.MeshBasicMaterial({ color: 0xffd566, transparent: true, opacity: 0.9 });
-
-    for (let i = 0; i < 14; i++) {
-      const x = (rng() - 0.5) * 60;
-      const z = -15 - rng() * 45;
-      const w = 3 + rng() * 4;
-      const h = 4 + rng() * 10;
-      const d = 3 + rng() * 4;
-
-      const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), buildingMat);
-      b.position.set(x, h / 2, z);
-      scene.add(b); worldObjects.push(b);
-
-      // WINDOWS
-      for (let wy = 0.8; wy < h - 0.5; wy += 1.4) {
-        for (let wx = -w/2 + 0.6; wx < w/2 - 0.4; wx += 1) {
-          if (rng() > 0.3) {
-            const win = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.6), windowMat);
-            win.position.set(x + wx, wy, z + d/2 + 0.02);
-            scene.add(win); worldObjects.push(win);
-          }
-        }
+    // ------------------------------------------
+    // Seed Generator
+    // ------------------------------------------
+    function createSeed(seedString) {
+      let hash = 0;
+      for (let i = 0; i < seedString.length; i++) {
+        hash = ((hash << 5) - hash) + seedString.charCodeAt(i);
+        hash |= 0;
       }
+      return function() {
+        hash = Math.sin(hash++) * 10000;
+        return hash - Math.floor(hash);
+      };
     }
 
-    // RAILWAY TRACKS
-    const railMat = new THREE.MeshStandardMaterial({ color: 0x5a4a5c, roughness: 0.8 });
-    const tieMat = new THREE.MeshStandardMaterial({ color: 0x4a3c4d, roughness: 0.9 });
-    for (let i = 0; i < 60; i++) {
-      const z = -i * 0.75;
-      const tie = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.06, 0.22), tieMat);
-      tie.position.set(0, 0.04, z);
-      scene.add(tie); worldObjects.push(tie);
+    // ------------------------------------------
+    // Initialise Three.js Scene
+    // ------------------------------------------
+    function initScene() {
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x1a1a2e);
+
+      camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);
+      camera.position.set(0, 15, 30);
+      camera.lookAt(0, 0, 0);
+
+      renderer = new THREE.WebGLRenderer({ antialias: true });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      document.body.appendChild(renderer.domElement);
+
+      // Lighting
+      const ambientLight = new THREE.AmbientLight(0x404040, 0.6);
+      scene.add(ambientLight);
+
+      const sunLight = new THREE.DirectionalLight(0xffd890, 1.2);
+      sunLight.position.set(15, 30, 15);
+      scene.add(sunLight);
+
+      // Ground
+      const groundGeo = new THREE.PlaneGeometry(100, 100);
+      const groundMat = new THREE.MeshStandardMaterial({ color: 0x3a5f3a, roughness: 0.9 });
+      const ground = new THREE.Mesh(groundGeo, groundMat);
+      ground.rotation.x = -Math.PI / 2;
+      scene.add(ground);
+      worldObjects.push(ground);
+
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+
+      animate();
     }
-    const railL = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.1, 50), railMat);
-    railL.position.set(-0.6, 0.1, -25);
-    scene.add(railL); worldObjects.push(railL);
-    const railR = railL.clone(); railR.position.x = 0.6;
-    scene.add(railR); worldObjects.push(railR);
 
-    document.getElementById('status').textContent = '✅ "' + seed + '" — drag to rotate, pinch to zoom';
-    
-  } catch (err) {
-    document.getElementById('status').textContent = '❌ Error: ' + err.message;
-    console.error(err);
-  }
-}
+    // ------------------------------------------
+    // Build World from Seed
+    // ------------------------------------------
+    function buildWorld(seedPhrase) {
+      const status = document.getElementById('status');
+      
+      // ✅ SAFETY CHECK — make sure worldObjects exists
+      if (!worldObjects) {
+        status.textContent = 'Error: Engine not ready';
+        status.className = 'status error';
+        return;
+      }
 
-// === ANIMATE ===
-function animate() {
-  requestAnimationFrame(animate);
-  controls.update();
-  renderer.render(scene, camera);
-}
+      // Clear previous world (keep ground)
+      for (let i = 1; i < worldObjects.length; i++) {
+        scene.remove(worldObjects[i]);
+      }
+      worldObjects = [worldObjects[0]]; // keep only ground
 
-window.addEventListener('resize', () => {
-  camera.aspect = window.innerWidth / window.innerHeight;
-  camera.updateProjectionMatrix();
-  renderer.setSize(window.innerWidth, window.innerHeight);
-});
+      status.textContent = `Building: "${seedPhrase}"...`;
+      status.className = 'status';
 
-// Start world once page loads
-window.onload = function() {
-  setTimeout(generateWorld, 150);
-};
+      const rng = createSeed(seedPhrase);
 
-animate();
-</script>
+      // Generate buildings
+      const numBuildings = Math.floor(rng() * 6) + 4;
+      for (let i = 0; i < numBuildings; i++) {
+        const height = (rng() * 6) + 3;
+        const width = (rng() * 3) + 1.5;
+        const depth = (rng() * 3) + 1.5;
+        const x = (rng() - 0.5) * 25;
+        const z = (rng() - 0.5) * 25;
 
+        const buildingGeo = new THREE.BoxGeometry(width, height, depth);
+        const hue = 0.05 + rng() * 0.1; // warm tones
+        const buildingMat = new THREE.MeshStandardMaterial({
+          color: new THREE.Color().setHSL(hue, 0.4, 0.35 + rng() * 0.15),
+          roughness: 0.7
+        });
+        const building = new THREE.Mesh(buildingGeo, buildingMat);
+        building.position.set(x, height / 2, z);
+        scene.add(building);
+        worldObjects.push(building);
+      }
+
+      // Set sky colour based on seed
+      const skyTone = rng();
+      if (skyTone < 0.33) {
+        scene.background = new THREE.Color(0x87ceeb); // day
+      } else if (skyTone < 0.66) {
+        scene.background = new THREE.Color(0xffa050); // sunset
+      } else {
+        scene.background = new THREE.Color(0x0a1628); // night
+      }
+
+      status.textContent = `Ready — World: "${seedPhrase}"`;
+      status.className = 'status';
+    }
+
+    // ------------------------------------------
+    // Animation Loop
+    // ------------------------------------------
+    function animate() {
+      requestAnimationFrame(animate);
+      renderer.render(scene, camera);
+    }
+
+    // ==========================================
+    // START EVERYTHING
+    // ==========================================
+    initScene();
+
+    // Button Events
+    document.getElementById('generateBtn').addEventListener('click', () => {
+      const seedVal = document.getElementById('seedInput').value.trim();
+      if (seedVal) buildWorld(seedVal);
+    });
+
+    // Also allow Enter key
+    document.getElementById('seedInput').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        const seedVal = e.target.value.trim();
+        if (seedVal) buildWorld(seedVal);
+      }
+    });
+  </script>
 </body>
 </html>
