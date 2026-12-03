@@ -25,7 +25,7 @@
     button:active { background: #f57c00; }
     .status { font-size: 13px; color: #90ee90; margin-top: 6px; width: 100%; }
     .hint { font-size: 11px; color: #888; margin-top: 4px; width: 100%; }
-    .debug { font-size: 10px; color: #ff8888; margin-top: 2px; width: 100%; }
+    .debug { font-size: 10px; color: #aaa; margin-top: 2px; width: 100%; }
   </style>
 </head>
 <body>
@@ -33,27 +33,19 @@
     <label for="seedInput">Seed:</label>
     <input type="text" id="seedInput" value="paradisio-001" placeholder="Type your seed...">
     <button id="generateBtn">Generate</button>
-    <div class="status" id="status">Initializing...</div>
+    <div class="status" id="status">Ready — click Generate to build your world</div>
     <div class="hint">👆 Drag to rotate • Pinch to zoom • Two-finger pan</div>
     <div class="debug" id="debugInfo"></div>
   </div>
 
   <script>
-    // ==========================================
-    // EMBEDDED THREE.JS MINI — no CDN needed!
-    // ==========================================
-    const THREE = {};
+    const debugDiv = document.getElementById('debugInfo');
+    const statusDiv = document.getElementById('status');
+    function debug(msg) { debugDiv.textContent = msg; console.log(msg); }
 
-    // Simple Vector3
-    class Vector3 {
-      constructor(x=0,y=0,z=0){this.x=x;this.y=y;this.z=z;}
-      set(x,y,z){this.x=x;this.y=y;this.z=z;return this;}
-    }
-    THREE.Vector3 = Vector3;
-
-    // Color
+    // Simple Color helper
     class Color {
-      constructor(c){this.set(c||0);}
+      constructor(c=0){this.set(c);}
       set(c){
         if(typeof c==='number'){this.r=(c>>16&255)/255;this.g=(c>>8&255)/255;this.b=(c&255)/255;}
         return this;
@@ -67,98 +59,72 @@
         return this;
       }
     }
-    THREE.Color = Color;
 
-    // Simple seed RNG
+    // Seed RNG
     function createSeed(seedString) {
       let hash = 0;
       for (let i = 0; i < seedString.length; i++) {
         hash = ((hash << 5) - hash) + seedString.charCodeAt(i);
         hash |= 0;
       }
-      return function() {
+      return () => {
         hash = Math.sin(hash++) * 10000;
         return hash - Math.floor(hash);
       };
     }
 
-    // ==========================================
-    // SIMPLE CANVAS RENDERER — NO THREE.JS NEEDED!
-    // ==========================================
-    let worldObjects = [];
-    let scene, camera, canvas, ctx;
-    let worldBuilt = false;
-
-    const debugDiv = document.getElementById('debugInfo');
-    const statusDiv = document.getElementById('status');
-
-    function debug(msg) {
-      debugDiv.textContent = msg;
-      console.log(msg);
-    }
+    // World state
+    let scene, camera, canvas, ctx, worldBuilt = false;
 
     function initScene() {
-      try {
-        debug('Creating canvas...');
-        canvas = document.createElement('canvas');
+      canvas = document.createElement('canvas');
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+      document.body.appendChild(canvas);
+      ctx = canvas.getContext('2d');
+      
+      scene = { background: new Color(0x1a1a2e), buildings: [], groundColor: '#3a5f3a' };
+      
+      // Camera positioned to see everything clearly
+      camera = { x: 0, y: 6, z: 12, rotX: -0.3, rotY: 0 };
+
+      window.addEventListener('resize', () => {
         canvas.width = window.innerWidth;
         canvas.height = window.innerHeight;
-        document.body.appendChild(canvas);
-        ctx = canvas.getContext('2d');
-        
-        scene = { background: new Color(0x1a1a2e), buildings: [], groundColor: '#3a5f3a' };
+      });
 
-        // Camera moved closer and angled down so buildings are visible
-        camera = { 
-          x: 0, 
-          y: 8, 
-          z: 18, 
-          rotX: -0.35, 
-          rotY: 0 
-        };
+      // Drag rotation
+      let dragging = false, lastX=0, lastY=0;
+      const onDown = e=>{dragging=true;lastX=e.touches?e.touches[0].clientX:e.x;lastY=e.touches?e.touches[0].clientY:e.y;e.preventDefault();};
+      const onMove = e=>{if(!dragging)return;const x=e.touches?e.touches[0].clientX:e.x;const y=e.touches?e.touches[0].clientY:e.y;camera.rotY+=(x-lastX)*0.005;camera.rotX+=(y-lastY)*0.005;camera.rotX=Math.max(-1.0,Math.min(0.2,camera.rotX));lastX=x;lastY=y;e.preventDefault();};
+      const onUp = ()=>dragging=false;
+      canvas.addEventListener('mousedown', onDown);
+      canvas.addEventListener('touchstart', onDown);
+      window.addEventListener('mousemove', onMove);
+      window.addEventListener('touchmove', onMove, {passive:false});
+      window.addEventListener('mouseup', onUp);
+      window.addEventListener('touchend', onUp);
 
-        window.addEventListener('resize', () => {
-          canvas.width = window.innerWidth;
-          canvas.height = window.innerHeight;
-        });
-
-        // Simple drag rotation
-        let dragging = false, lastX=0, lastY=0;
-        canvas.addEventListener('mousedown',e=>{dragging=true;lastX=e.x;lastY=e.y;});
-        canvas.addEventListener('touchstart',e=>{dragging=true;lastX=e.touches[0].clientX;lastY=e.touches[0].clientY;e.preventDefault();});
-        window.addEventListener('mousemove',e=>{if(!dragging)return;camera.rotY+=(e.x-lastX)*0.005;camera.rotX+=(e.y-lastY)*0.005;camera.rotX=Math.max(-1.2,Math.min(0.1,camera.rotX));lastX=e.x;lastY=e.y;});
-        window.addEventListener('touchmove',e=>{if(!dragging)return;camera.rotY+=(e.touches[0].clientX-lastX)*0.005;camera.rotX+=(e.touches[0].clientY-lastY)*0.005;camera.rotX=Math.max(-1.2,Math.min(0.1,camera.rotX));lastX=e.touches[0].clientX;lastY=e.touches[0].clientY;e.preventDefault();});
-        window.addEventListener('mouseup',()=>dragging=false);
-        window.addEventListener('touchend',()=>dragging=false);
-
-        debug('Ready — click Generate! ✅');
-        statusDiv.textContent = 'Ready — click Generate to build your world';
-        animate();
-      } catch(e) {
-        debug('ERROR: ' + e.message);
-      }
+      animate();
     }
 
+    // 3D projection
     function project(x,y,z){
-      // Simple 3D → 2D perspective
-      let cx=Math.cos(camera.rotY), sx=Math.sin(camera.rotY);
-      let rx=x*cx - z*sx;
-      let rz=x*sx + z*cx;
-      let dist = rz - camera.z;
-
-      // Show buildings much closer
-      if(dist >= -35) dist = -35;
-
-      let fov = 420;
-      let scale = fov / (dist + 0.01);
-      let screenX = canvas.width/2 + rx * scale;
-      let screenY = canvas.height/2 - (y - camera.y + rz*Math.sin(camera.rotX)) * scale;
-      return {x:screenX, y:screenY, scale:scale, depth:dist};
+      const cx=Math.cos(camera.rotY), sx=Math.sin(camera.rotY);
+      const rx=x*cx - z*sx;
+      const rz=x*sx + z*cx - camera.z;
+      const fov = 350;
+      const scale = fov / (rz + 0.01);
+      return {
+        x: canvas.width/2 + rx * scale,
+        y: canvas.height/2 - (y - camera.y + rz*Math.sin(camera.rotX)) * scale,
+        scale: scale,
+        z: rz
+      };
     }
 
     function buildWorld(seedPhrase) {
       statusDiv.textContent = `Building: "${seedPhrase}"...`;
-      debug('Seed: ' + seedPhrase);
       
       scene.buildings = [];
       const rng = createSeed(seedPhrase);
@@ -169,22 +135,20 @@
       else if (skyTone < 0.66) scene.background = new Color(0xffa050);
       else scene.background = new Color(0x0a1628);
 
-      // Generate buildings
+      // Generate buildings — CLOSER to camera
       const numBuildings = Math.floor(rng() * 6) + 4;
       for (let i = 0; i < numBuildings; i++) {
-        const h = (rng() * 6) + 3;
-        const w = (rng() * 3) + 1.5;
-        const d = (rng() * 3) + 1.5;
-
-        // Buildings moved closer to camera
-        const x = (rng() - 0.5) * 18;
-        const z = (rng() - 0.5) * 18 + 8;
+        const h = (rng() * 5) + 2.5;
+        const w = (rng() * 2.5) + 1;
+        const d = (rng() * 2.5) + 1;
+        const x = (rng() - 0.5) * 14;
+        const z = (rng() * 8) + 4; // 👈 Much closer range
 
         const hue = 0.05 + rng() * 0.1;
-        const bCol = new Color();
-        bCol.setHSL(hue, 0.4, 0.35 + rng() * 0.15);
+        const col = new Color();
+        col.setHSL(hue, 0.4, 0.35 + rng() * 0.15);
         
-        scene.buildings.push({x,y:0,z,w,h,d,col:`rgb(${Math.floor(bCol.r*255)},${Math.floor(bCol.g*255)},${Math.floor(bCol.b*255)})`});
+        scene.buildings.push({x,y:0,z,w,h,d,rgb:`rgb(${Math.floor(col.r*255)},${Math.floor(col.g*255)},${Math.floor(col.b*255)})`});
       }
 
       worldBuilt = true;
@@ -195,53 +159,50 @@
     function animate() {
       requestAnimationFrame(animate);
       
-      // Clear
+      // Sky
       ctx.fillStyle = `rgb(${Math.floor(scene.background.r*255)},${Math.floor(scene.background.g*255)},${Math.floor(scene.background.b*255)})`;
       ctx.fillRect(0,0,canvas.width,canvas.height);
 
       // Ground
       ctx.fillStyle = scene.groundColor;
-      ctx.fillRect(0, canvas.height*0.55, canvas.width, canvas.height*0.45);
+      ctx.fillRect(0, canvas.height*0.52, canvas.width, canvas.height*0.48);
 
       if(!worldBuilt) return;
 
-      // Sort buildings by depth
+      // Sort: farthest first
       const sorted = [...scene.buildings].sort((a,b)=>{
-        const da = a.z - camera.z;
-        const db = b.z - camera.z;
-        return db - da;
+        const pa = project(a.x, a.y, a.z);
+        const pb = project(b.x, b.y, b.z);
+        return pb.z - pa.z;
       });
 
-      // Draw buildings
+      // Draw each building
       sorted.forEach(b=>{
         const btm = project(b.x, 0, b.z);
         const top = project(b.x, b.h, b.z);
-
-        // Only draw if large enough to see
-        if(btm.scale < 0.08) return;
+        
+        if(btm.scale < 0.12) return; // Skip things too far away
         
         const w2 = b.w * btm.scale * 0.5;
-        const d2 = b.d * btm.scale * 0.3;
+        const d2 = b.d * btm.scale * 0.25;
         
-        // Main face
-        ctx.fillStyle = b.col;
-        ctx.fillRect(btm.x - w2, top.y, w2*2, btm.y - top.y);
+        // Front face
+        ctx.fillStyle = b.rgb;
+        ctx.fillRect(btm.x - w2, top.y, w2*2, Math.max(2, btm.y - top.y));
         
-        // Side face (darker)
-        ctx.fillStyle = b.col.replace('rgb','rgba').replace(')',', 0.7)');
+        // Top face
+        ctx.fillStyle = b.rgb.replace('rgb','rgba').replace(')',', 0.9)');
         ctx.beginPath();
-        ctx.moveTo(btm.x + w2, top.y);
-        ctx.lineTo(btm.x + w2 + d2, top.y + d2*0.3);
-        ctx.lineTo(btm.x + w2 + d2, btm.y + d2*0.3);
-        ctx.lineTo(btm.x + w2, btm.y);
+        ctx.moveTo(btm.x - w2, top.y);
+        ctx.lineTo(btm.x + w2, top.y);
+        ctx.lineTo(btm.x + w2 + d2, top.y - d2*0.4);
+        ctx.lineTo(btm.x - w2 + d2, top.y - d2*0.4);
         ctx.fill();
       });
     }
 
-    // Start
     initScene();
 
-    // Events
     document.getElementById('generateBtn').addEventListener('click', () => {
       const val = document.getElementById('seedInput').value.trim();
       if(val) buildWorld(val);
