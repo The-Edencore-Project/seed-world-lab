@@ -94,8 +94,8 @@ export function createRenderer(canvas, ctx) {
       const famPos = project(0, 0, 6); 
       
       // Scale the image based on how close they are
-      const famWidth = this.familyImage.width * famPos.scale * 0.015;
-      const famHeight = this.familyImage.height * famPos.scale * 0.015;
+      const famWidth = this.familyImage.width * famPos.scale * 0.003;
+      const famHeight = this.familyImage.height * famPos.scale * 0.003;
       
       ctx.drawImage(
         this.familyImage, 
