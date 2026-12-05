@@ -1,9 +1,10 @@
 {
   "name": "seed-world-lab",
   "version": "1.0.0",
-  "description": "Procedural worlds from a seed",
+  "description": "Seed World — a procedural lab. Deterministic seed → world.",
+  "type": "module",
   "scripts": {
-    "build": "echo 'No build step needed — pure HTML/JS'"
+    "serve": "npx http-server www -p 8080 -c-1"
   },
   "dependencies": {
     "@capacitor/core": "^6.0.0"
