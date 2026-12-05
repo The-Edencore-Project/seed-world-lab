@@ -1,6 +1,4 @@
 // world.js — seed in, world description out. No rendering. No DOM.
-// Returns a plain object so a 2.5D canvas OR a Three.js renderer can consume it.
-
 import { createSeed } from './rng.js';
 
 const SKY_TONES = [
@@ -21,7 +19,6 @@ const GROUND_TONES = [
 export function buildWorld(seedPhrase) {
   const rng = createSeed(seedPhrase);
 
-  // Sky & ground — pick tone, then jitter slightly for seed uniqueness
   const sky    = SKY_TONES[rng.int(0, SKY_TONES.length - 1)];
   const ground = GROUND_TONES[rng.int(0, GROUND_TONES.length - 1)];
   const jitter = (base, amt = 12) => {
@@ -30,7 +27,6 @@ export function buildWorld(seedPhrase) {
       .map(v => Math.max(0, Math.min(255, v)));
   };
 
-  // Buildings
   const count = rng.int(4, 10);
   const buildings = [];
   for (let i = 0; i < count; i++) {
@@ -40,7 +36,6 @@ export function buildWorld(seedPhrase) {
     const x = rng.float(-7, 7);
     const z = rng.float(4, 12);
 
-    // Window lights — Phase 2 of Paradisio will want these; store now.
     const windows = [];
     const cols = Math.max(1, Math.round(w));
     const rows = Math.max(1, Math.round(h));
@@ -52,17 +47,21 @@ export function buildWorld(seedPhrase) {
 
     buildings.push({
       x, y: 0, z, w, h, d,
-      hue: rng.float(0.02, 0.12),        // warm tones
+      hue: rng.float(0.02, 0.12),
       sat: rng.float(0.25, 0.55),
       light: rng.float(0.30, 0.55),
       windows,
     });
   }
 
+  // --- NEW: Spawn the family if the seed includes specific words ---
+  const hasFamily = seedPhrase.toLowerCase().includes('family') || seedPhrase.toLowerCase().includes('home');
+
   return {
     seed: seedPhrase,
     sky:    { name: sky.name,    rgb: jitter(sky.rgb) },
     ground: { name: ground.name, rgb: jitter(ground.rgb) },
     buildings,
+    hasFamily // <-- Pass the flag to the renderer
   };
 }
