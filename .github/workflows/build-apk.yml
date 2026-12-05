@@ -2,36 +2,31 @@ name: Build APK
 
 on:
   push:
-    branches: [ main, master ]
-
-env:
-  FORCE_JAVASCRIPT_ACTIONS_TO_NODE20: true
+    branches: [ main ]
+  workflow_dispatch:
 
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
+      - uses: actions/setup-node@v4
         with:
           node-version: '22'
+          cache: 'npm'
 
-      - name: Set up Java
-        uses: actions/setup-java@v4
+      - uses: actions/setup-java@v4
         with:
           java-version: '21'
           distribution: 'temurin'
 
       - name: Install dependencies
-        run: npm install
+        run: npm ci
 
-      - name: Initialize Capacitor (if needed)
+      - name: Ensure Android platform
         run: |
           if [ ! -d "android" ]; then
-            npx cap init "Seed World" com.seedworld.lab --web-dir=www
             npx cap add android
           fi
 
@@ -41,8 +36,7 @@ jobs:
       - name: Build APK
         run: cd android && ./gradlew assembleDebug
 
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
-          name: seed-world.apk
+          name: seed-world-lab.apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
