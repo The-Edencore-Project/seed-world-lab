@@ -14,6 +14,12 @@ const renderer = createRenderer(canvas, ctx);
 renderer.resize();
 window.addEventListener('resize', () => renderer.resize());
 
+// --- NEW: Load the family silhouette ---
+const familyImg = new Image();
+familyImg.src = 'assets/images/family.png';
+familyImg.onload = () => { renderer.familyImage = familyImg; };
+// ----------------------------------------
+
 let world = null;
 let drag = null;
 
@@ -39,9 +45,6 @@ function generate(phrase) {
   statusDiv.textContent = `Building: "${phrase}"...`;
   world = buildWorld(phrase);
   statusDiv.textContent = `✅ World: "${phrase}" — sky:${world.sky.name} ground:${world.ground.name}`;
-  if (isDebug) {
-    debugDiv.textContent = `${world.buildings.length} buildings • seed hash ${world.buildings.length}`;
-  }
 }
 
 document.getElementById('generateBtn').addEventListener('click', () => {
