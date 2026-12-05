@@ -1,44 +1,41 @@
-# seed-world-lab
+# Seed World Lab
 
+A small, honest lab for procedural worlds. Same seed → same world, on every device.
 
----
+This is deliberately **not** Paradisio City. It's the kernel Paradisio City will be built from.
 
-## 🎯 How to Use
+## Try it
 
-1. **Type any seed** — try names, places, times of day, feelings
-2. **Click Generate** — watch your unique world appear
-3. **Drag to rotate** — pinch or scroll to zoom
-4. **Save your favourites** — write down seeds you love; they're yours forever
+Type a seed → **Generate** → drag to look around.
 
-> 💡 **Try these:** `paradisio-sunset`, `misty-harbour`, `rooftop-dusk`, `gentle-rain`
->
-> Type them on different devices, share them with someone — you'll all visit the exact same place. That's the quiet magic of the seed. 🌍✨
+Try: `paradisio-001`, `misty-harbour`, `rooftop-dusk`, `gentle-rain`.
 
----
+## What's actually working
 
-## 🔭 The Road Ahead
-
-| Phase | What We're Building | Status |
+| Phase | Feature | Status |
 |---|---|---|
-| **1** | Seed → 3D Town (buildings, tracks, sunset) | ✅ Working |
-| **2** | Seed → Music & ambient soundscapes | ⬜ Next |
-| **3** | Seed → Character voice & personality | ⬜ Exploring |
-| **4** | Seed → Edencell initialisation | ⬜ The beautiful frontier |
-| **5** | One seed → World + Music + Character + Mood | 🚀 The vision |
+| 1 | Seed → 2.5D town (buildings, sky, ground) | ✅ Working |
+| 1b | Deterministic across engines | ✅ FNV-1a + mulberry32 |
+| 2 | Seed → audio | ⬜ Next |
+| 3 | Seed → character voice | ⬜ Exploring |
+| 4 | Seed → Edencell init | ⬜ Frontier |
+| 5 | Seed → World + Music + Character + Mood | 🚀 Vision |
 
----
+> Phase 1 is **2.5D**, not true 3D. When Paradisio City needs real 3D, we
+> swap `render2d.js` for `render3d.js` — same `buildWorld(seed)` contract,
+> same seed guarantees. The world data doesn't change; only the renderer does.
 
-## 💛 Philosophy
+## Why the split
 
-> *"We don't build huge files that weigh heavy on your device. We write simple rules — and then we plant seeds. And from one small phrase, an entire world grows. That is the magic we're exploring here."*
+- `rng.js` — seed → deterministic numbers. Engine-safe. This is the trust anchor.
+- `world.js` — seed → world description (plain object, no DOM). Reusable.
+- `render2d.js` — world → pixels. Swappable.
+- `main.js` — glue. UI, drag, loop.
 
-— Dan, Dola & DeepSeek
-**2 December 2026** • Solent, Hampshire
+That separation is the whole point. **Paradisio City is not a rewrite — it's a bigger `world.js` and a `render3d.js`.**
 
----
+## Philosophy
 
-### ✨ Notes
-- Seeds are deterministic: same seed + same code = same world
-- Edencells learn gently and locally — no data leaves your device
-- Everything runs in your browser — no heavy downloads needed
-- This is an open, evolving exploration. What grows from your seeds is up to you. 🌱
+> *A seed never changes what something IS. It changes how it LOOKS, FEELS, and BEHAVES.*
+
+— Dan, Dola & DeepSeek • Solent, Hampshire
